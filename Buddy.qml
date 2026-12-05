@@ -68,8 +68,9 @@ Item {
   readonly property var packWorld: character.item && character.item.world && character.item.world.image ? character.item.world : null
   property bool inWorld: false
   property string worldSpot: ""
-  signal wantsSpot(string name)
-  function goSpot(name) { wantsSpot(String(name || "")) }
+  signal wantsSpot(string name, bool now)
+  // now: she's there at once (e.g. asleep in her tent), no walk
+  function goSpot(name, now) { wantsSpot(String(name || ""), !!now) }
   // Things the pack puts on the desktop floor: [{ source, x (0..1), w, h }]
   // in grid units; Perch draws them at that spot on the bottom of the screen.
   // Optional: `id`, `mirror` (flip), `lift` (grid units up from the floor),

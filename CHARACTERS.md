@@ -152,7 +152,24 @@ errands: `buddy.goSpot("garden")` sends her. `buddy.inWorld` is true while
 she's in it. Desktop props can stand anywhere on the ground in a world:
 `"ground"` (image y; in front of the path they're drawn a bit bigger) and
 `"iw"`/`"ih"` (size in image px). There are no clouds or ladder in a world,
-and she walks, never runs.
+and she walks, never runs. `buddy.goSpot(name, true)` puts her at a spot at
+once, with no walk (e.g. into a tent when she falls asleep).
+
+A world can also be alive: `"life"` lists things the plugin animates over
+the picture (positions in its pixels, textures from the pack via
+`Qt.resolvedUrl`); nothing moves while she's elsewhere:
+
+- `{"type": "sway", "image", "x", "y", "w", "h", "px", "py", "angle", "period"}`:
+  a cut-out part of the picture (a tree's crown) rocking on a pivot
+- `{"type": "mist", "image", "y", "h", "speed", "opacity"}`: a seamless 4:1
+  band drifting sideways (negative speed: to the left)
+- `{"type": "glow", "image", "x", "y", "r", "flicker": "fire" | "lantern"}`
+- `{"type": "sparks", "x", "y", "rise", "count"}`
+- `{"type": "ripples", "x": [x0, x1], "y": [y0, y1], "r", "every"}`: rings on water
+- `{"type": "drops", "image", "size", "from": [[x, y], ...], "land": [y0, y1], "every": [s0, s1]}`:
+  something (an apple) falls now and then, bounces, lies a while, fades
+
+Props standing in front of her feet (`ground` nearer than hers) are drawn over her.
 
 ### Tips
 

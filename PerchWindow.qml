@@ -155,7 +155,8 @@ PanelWindow {
     return out
   }
   // Walk to a spot (name), or along the path to image x `px` (name "").
-  function goWorld(name, px) {
+  function goWorld(name, px, now) {
+    if (now && buddy.walking) { trailAnim.stop(); walkAnim.stop(); buddy.walking = false; deskSpot = deskSpot === "world" ? "world" : "floor" }
     if (!inWorld || buddy.walking || buddy.dragging || buddy.climbing || enterPhase !== "" || falling || landing) return false
     var target = name ? spotRoute(name) : null
     if (name && (!target || name === worldSpot && deskSpot === "world")) return false
@@ -187,7 +188,7 @@ PanelWindow {
       p.ms = ms
       out.push(p)
     }
-    if (ms < 150) return false
+    if (ms < 150 && !now) return false
     walkAnim.stop(); walkT = 0
     trail = out
     worldSpot = name
@@ -197,6 +198,7 @@ PanelWindow {
     trailMs = 0
     trailAnim.to = ms
     trailAnim.duration = ms
+    if (now) { trailMs = ms; trailDone(); return true }
     buddy.walking = true
     trailAnim.start()
     return true
@@ -233,7 +235,7 @@ PanelWindow {
   }
   Connections {
     target: buddy
-    function onWantsSpot(name) { if (win.onDesktop && !win.perch.sleeping) win.goWorld(name, 0) }
+    function onWantsSpot(name, now) { if (win.onDesktop && (now || !win.perch.sleeping)) win.goWorld(name, 0, now) }
   }
 
   // ---- Clouds: places to be all over the empty workspace --------------------
@@ -1138,7 +1140,8 @@ PanelWindow {
       height: (p.ih && win.inWorld ? Number(p.ih) * win.worldK : Number(p.h || 0) * buddy.s) * dk
       x: Math.round(Number(p.x || 0) * win.screenW - width / 2)
       y: Math.round(base - height - Number(p.lift || 0) * buddy.s)
-      z: p.front ? 1 : 0
+      // (in a world: in front of her when it stands nearer than her feet)
+      z: p.front || win.inWorld && p.ground && base > win.curTop + buddy.seatY + 2 ? 1 : 0
       Behavior on x { enabled: Number(prop.p.speed) > 0; SmoothedAnimation { velocity: Math.max(1, Number(prop.p.speed) || 1) * buddy.s } }
       mirror: !!p.mirror
       source: p.source || ""
@@ -1274,6 +1277,15 @@ PanelWindow {
       smooth: true
       opacity: win.inWorld && status === Image.Ready ? 1 : 0
       Behavior on opacity { NumberAnimation { duration: 700; easing.type: Easing.InOutSine } }
+    }
+    // Its life: mist, firelight, ripples, falling apples (world.life).
+    WorldLife {
+      anchors.fill: parent
+      def: win.worldDef
+      k: win.worldK; x0: win.worldX0; y0: win.worldY0
+      running: win.inWorld && worldPic.opacity > 0
+      opacity: worldPic.opacity
+      visible: opacity > 0
     }
   }
 

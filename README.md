@@ -60,7 +60,8 @@ She shows up on the focused window. Nothing else to set up.
   a while. A pack can also bring its own **world**: a painted place shown
   behind everything on the empty workspace, with a path she walks along and
   spots she walks off to (a bench to sit on, steps up a hill), drawn smaller
-  the further back she goes (see CHARACTERS.md).
+  the further back she goes, and alive (drifting mist, flickering firelight,
+  swaying trees, falling apples; see CHARACTERS.md).
 - **Comes in** from off screen at login, when you unlock the screen, after
   the laptop wakes up, and when you're back after a long time away. Packs
   with a broom fly a loop in the middle of the screen and hover there to say
