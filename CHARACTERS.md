@@ -145,7 +145,7 @@ readonly property var world: ({
 
 She strolls along `ground` and, now and then, walks off to a spot: from the
 path at x `from`, through the `route` points. `"steps"` marks a stretch she
-climbs (slower), `"hop"` a little jump. At a `seat` she sits as on a window
+climbs (slower), `"hop"` a jump (longer ones take longer, e.g. up onto a branch). At a `seat` she sits as on a window
 edge (her sitting poses); elsewhere she stands, so the pack picks what she
 does there from `buddy.worldSpot`. Spots with `"auto": false` are only for
 errands: `buddy.goSpot("garden")` sends her. `buddy.inWorld` is true while
@@ -171,6 +171,10 @@ the picture (positions in its pixels, textures from the pack via
 
 Props standing in front of her feet (`ground` nearer than hers) are drawn over her. In a world a prop can
 also give `ix` (its x in the picture's pixels).
+
+A spot can also give `"weight"` (how often she picks it, 1 by default) and
+`"depth"` + `"depthAbove"` (her size while her feet are above that image y:
+up on a branch she stays as big as at the trunk).
 
 Two more world keys: `"sleep": "tent"` names a spot she walks to when she
 falls asleep (she only sleeps once she's there), and `"covers"` lists parts

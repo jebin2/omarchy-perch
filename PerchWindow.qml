@@ -105,7 +105,14 @@ PanelWindow {
     var y = (sy - worldY0) / worldK, f = (y - d[0][0]) / (d[1][0] - d[0][0])
     return d[0][1] + (d[1][1] - d[0][1]) * Math.max(-0.5, Math.min(1, f))   // (in front of the path: a bit bigger)
   }
-  property real depth: inWorld && enterPhase === "" && !buddy.dragging && !falling ? depthAt(curTop + buddy.seatY) : 1
+  property real depth: inWorld && enterPhase === "" && !buddy.dragging && !falling ? spotDepth(curTop + buddy.seatY) : 1
+  // A spot up off the ground (a branch) keeps the size of the ground under it:
+  // spot "depth" applies while her feet are above its "depthAbove" (image y).
+  function spotDepth(sy) {
+    var sp = trailOn && worldSpot && worldDef.spots ? worldDef.spots[worldSpot] : null
+    if (sp && sp.depth !== undefined && sy < wy(Number(sp.depthAbove || 0))) return Number(sp.depth)
+    return depthAt(sy)
+  }
   Behavior on depth { enabled: !buddy.walking; NumberAnimation { duration: 300 } }
 
   // Her way out to a spot and back: a list of points (screen px) she walks
@@ -183,7 +190,7 @@ PanelWindow {
         var flat = Math.abs(p.y - q.y) < 4
         p.run = false   // she only walks in her world
         var v = walkSpeed * d * (pts[i][2] === "steps" ? 0.55 : 1)
-        ms += p.hop ? 450 : Math.max(120, len / Math.max(1, v) * 1000)
+        ms += p.hop ? Math.max(450, 250 + len * 2.2 / worldK) : Math.max(120, len / Math.max(1, v) * 1000)   // (a big hop up takes longer)
       }
       p.ms = ms
       out.push(p)
@@ -231,9 +238,11 @@ PanelWindow {
   }
   // What she does on her own in a world, every few seconds (see roamTick).
   function worldTick() {
-    var all = Object.keys(worldDef.spots || {}), names = [], r = Math.random()
-    for (var j = 0; j < all.length; j++) if (worldDef.spots[all[j]].auto !== false) names.push(all[j])
-    var pick = names.length ? names[Math.floor(Math.random() * names.length)] : ""
+    // (a spot's "weight": how often she picks it, 1 by default)
+    var all = Object.keys(worldDef.spots || {}), names = [], wsum = 0, r = Math.random()
+    for (var j = 0; j < all.length; j++) if (worldDef.spots[all[j]].auto !== false) { names.push(all[j]); wsum += Number(worldDef.spots[all[j]].weight || 1) }
+    var pick = "", wr = Math.random() * wsum
+    for (j = 0; j < names.length && !pick; j++) { wr -= Number(worldDef.spots[names[j]].weight || 1); if (wr <= 0) pick = names[j] }
     var px = 40 + Math.random() * (worldDef.w - 80)
     if (deskSpot === "world") {        // at a spot: a while there, then on
       if (Date.now() - spotSince < (seated ? 45000 : 25000) * (0.6 + 0.8 * Math.random())) return
