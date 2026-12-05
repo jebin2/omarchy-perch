@@ -675,6 +675,9 @@ PanelWindow {
     target: win.perch
 
     function onLeaving() {
+      // Off to another window: what she said was about this one, so it
+      // doesn't come along (unless she was put down here and stays).
+      if (!win.pin) bubble.dismiss()
       // From the desktop she jumps up once the new window is known (below).
       if (win.onDesktop) { win.floorSeat = { left: win.liveLeft, top: win.liveTop, hanging: win.hanging, at: Date.now() }; return }
       // Put down somewhere: she stays there, unless you've gone to another
@@ -716,8 +719,9 @@ PanelWindow {
 
     function onSay(line, topic, mood) {
       if (!((win.perch.hasWindow && win.onThisScreen) || win.onDesktop) || win.falling) return
-      // Busy with her board or card: say it once that's down (the newest line wins).
-      if (buddy.carding) { win.laterSay = { line: line, topic: topic, mood: mood, at: Date.now() }; return }
+      // Busy with her board or card, or flying: say it once that's down / she
+      // has landed (the newest line wins), so the bubble never rides along.
+      if (buddy.carding || buddy.flying || buddy.walking || buddy.climbing) { win.laterSay = { line: line, topic: topic, mood: mood, at: Date.now() }; return }
       bubble.show(line, topic)
       buddy.heard(topic, mood, line)
     }
@@ -1028,25 +1032,36 @@ PanelWindow {
     }
   }
 
-  // A line held back while her card was up (see onSay).
+  // A line held back while her card was up or she was flying (see onSay).
+  // Taking off pops whatever she was saying: it was about where she was.
   property var laterSay: null
   Connections {
     target: buddy
     function onCardingChanged() {
       if (buddy.carding) { bubble.dismiss(); return }
-      var l = win.laterSay
-      win.laterSay = null
-      if (!l || Date.now() - l.at > 15000) return
-      laterSayTimer.l = l
-      laterSayTimer.restart()
+      win.sayHeld()
     }
+    function onFlyingChanged() {
+      if (buddy.flying) { bubble.dismiss(); return }
+      win.sayHeld()
+    }
+    function onWalkingChanged() { if (!buddy.walking) win.sayHeld() }
+    function onClimbingChanged() { if (!buddy.climbing) win.sayHeld() }
+  }
+  function sayHeld() {
+    if (buddy.carding || buddy.flying || buddy.walking || buddy.climbing) return
+    var l = win.laterSay
+    win.laterSay = null
+    if (!l || Date.now() - l.at > 15000) return
+    laterSayTimer.l = l
+    laterSayTimer.restart()
   }
   Timer {
     id: laterSayTimer
     property var l: null
     interval: 700
     onTriggered: {
-      if (!l || buddy.carding || win.falling) return
+      if (!l || buddy.carding || buddy.flying || buddy.walking || buddy.climbing || win.falling) return
       bubble.show(l.line, l.topic)
       buddy.heard(l.topic, l.mood, l.line)
     }
@@ -1058,6 +1073,9 @@ PanelWindow {
     x: buddy.x - width + 2
     y: buddy.y + Math.round((buddy.pad + 6) * buddy.s)
   }
+
+  // The pack's own app lines, for Perch's word on landing.
+  Component.onCompleted: win.perch.packAppLine = function(app, title) { return buddy.packAppLine(app, title) }
 
   // Perch needs to know whether this character can live on the desktop.
   Binding { target: win.perch; property: "canRoam"; value: buddy.packRoams }

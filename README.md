@@ -146,16 +146,20 @@ and mixes all three. She speaks up:
 | When | For example |
 |---|---|
 | The first time she appears, or after a long nap | "good morning! ☀️", "…why are we still awake 🦉" |
-| Now and then when you switch windows, about the app | terminal: "sudo make me a sandwich 🥪", browser: "that's like 40 tabs" |
+| When she moves to a different app's window, about the app | terminal: "sudo make me a sandwich 🥪", browser: "that's like 40 tabs" |
 | Every few minutes, something random | "posture check!", "I see you. 👀" |
 | After an hour of activity | "an hour in. stand up and stretch?" |
 | Battery at 15%, charger in or out | "I'm hungry… charger? 🔋", "nom nom ⚡" |
 | Her window closed | "hey! I was sitting there" |
 | A new theme | "new outfit! ✨" |
 
-Ordinary lines keep at least 45 seconds apart; the events above skip the
-wait. Apps are recognised by their window class only; window titles and
-contents are never read.
+What you asked for (`say`, a note), a closed window and a low battery show
+straight away; other events wait at least 5 seconds after the last line, a
+word about the app 10 seconds, and random chatter 45. She says what's on her
+mind once she has landed: the bubble never travels with her. Apps are
+recognised by their window class; window contents are never read (a
+character pack may look at the window title, e.g. to notice a video), and
+nothing leaves your computer.
 
 ### Your own lines
 
@@ -223,8 +227,10 @@ The first time she appears, after a long nap, and sometimes as chatter.
 
 ### About the app you switched to
 
-Now and then (35% of the time) when you focus a window. Matched against the
-window's class.
+When she moves to a window of a different app than the last one (not
+twice in a row for the same app, and at least 10 s after her last line).
+Matched against the window's class. A character pack can bring its own app
+lines instead (see CHARACTERS.md).
 
 | App | Serious | Fun | Sassy |
 |---|---|---|---|
@@ -292,9 +298,10 @@ The numbers at the top of `Perch.qml`:
 | `sleepAfter` | `90` | Seconds without input before she naps |
 | `pollMs` | `150` | How often the focused window's position is checked while she is awake |
 | `moods` | all three | Which moods she picks lines from |
-| `quietGapSec` | `45` | Least time between ordinary lines |
+| `quietGapSec` | `45` | Least time between ordinary lines (chatter, time of day) |
+| `appGapSec` | `10` | Least time before a word about a new app's window |
+| `eventGapSec` | `5` | Least time before an event line (waking up, charger, theme…) |
 | `chatterEverySec` | `360` | About how often she says something random |
-| `appChance` | `0.35` | Chance of an app line when you switch windows |
 | `breakAfterMin` | `60` | Minutes of activity before a break reminder |
 
 Background plugins don't hot-reload: run `omarchy restart shell` after an

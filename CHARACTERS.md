@@ -105,7 +105,7 @@ Bind your pieces' rotations and visibility to these; Perch animates them.
 | `t`, `wav(period, shift)` | The animation clock (0..12 s) and a sine of it, for your own loops; periods must divide 12 |
 | `cache`, `tex` | Put `layer.enabled: buddy.cache; layer.smooth: true; layer.textureSize: Qt.size(64 * buddy.tex, 80 * buddy.tex)` on each moving group: it is drawn once and then only moved, which keeps the shell light |
 
-A pack can make her talk with `buddy.say(text, topic)`: the line goes through Perch like any other (Talk and the quiet gap apply) and comes back as `topic`/`line`.
+A pack can make her talk with `buddy.say(text, topic)`: the line goes through Perch like any other (Talk and the gaps apply: 5 s after the last line, 10 s with topic `"app"`) and comes back as `topic`/`line`.
 
 A pack can also set, on its root item:
 
@@ -114,6 +114,7 @@ A pack can also set, on its root item:
 | `ownSwing` | `true` while it draws its own swing ropes, so Perch hides its own |
 | `ownFall` | `true` if it has its own falling frames: Perch then only drops and fades her, without tipping her over |
 | `headroom` | Grid units the pack draws above its box (a hat, standing up to walk), up to 40: Perch keeps that much room above her. Keep it constant |
+| `function appLine(app, title)` | Her own word about a window she moves to (`app` is the window class, `title` its title). Return a line, or `""` for Perch's own from lines.json. Called once per switch to a different app; Perch shows it when she has landed |
 
 Sprite packs (frames of drawn poses instead of moving parts) use these: a
 timer picks the frame for the current state from the values above.

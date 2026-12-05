@@ -242,14 +242,22 @@ Item {
   //
   // Lines come from lines.json next to this file; ~/.config/perch/lines.json
   // can replace any of its sections. Each entry is a list, or lists keyed by
-  // mood. Ordinary lines keep a quiet gap between them; event lines (battery,
-  // a closed window, a break reminder, waking up) skip it.
+  // mood. How often each kind may come: see alwaysTopics and the gaps below.
 
   property bool talk: true
   readonly property var moods: ["serious", "fun", "sassy"]
+  // Four kinds of line:
+  //  - always: what you asked for (`say`, a note), a closed window, a low
+  //    battery, focus; it shows straight away, over whatever was up;
+  //  - events (waking up, a yawn, the charger, the theme, things she
+  //    senses): at least 5 s after the last line;
+  //  - a different app's window ("app", on landing): at least 10 s;
+  //  - chatter and the time of day: at least 45 s.
+  readonly property var alwaysTopics: ["say", "window_closed", "battery_low", "focus", "sign"]
+  readonly property int eventGapSec: 5
+  readonly property int appGapSec: 10
   readonly property int quietGapSec: 45       // at least this long between ordinary lines
   readonly property int chatterEverySec: 360  // a random line roughly this often (+-30%)
-  readonly property real appChance: 0.35      // chance of an app line on a focus change
   readonly property int breakAfterMin: 60     // break reminder after this much active time
 
   readonly property string home: Quickshell.env("HOME")
@@ -332,7 +340,8 @@ Item {
     // Focusing: only what you asked for (say, signs, reminders) gets through.
     if (focusing && ["say", "sign", "focus"].indexOf(topic) < 0) return false
     var now = Date.now()
-    if (now - lastSaid < (force ? 5000 : quietGapSec * 1000)) return false
+    var gap = alwaysTopics.indexOf(topic) >= 0 ? 0 : topic === "app" ? appGapSec : force ? eventGapSec : quietGapSec
+    if (now - lastSaid < gap * 1000) return false
     lastSaid = now
     root.say(line, topic || "", mood || "")
     return true
@@ -362,22 +371,39 @@ Item {
     return null
   }
 
-  // After she lands on a window: a line she was holding (she just fell), a
-  // greeting the first time, or now and then something about the app.
+  // After she moves to a window: a line she was holding (she just fell), a
+  // greeting the first time, or something about the app when it's a
+  // different one than last time. (She's still on her way: PerchWindow
+  // shows the line once she has landed.) A pack can have its own app lines
+  // (`appLine(app, title)` in Character.qml); the hook is set by PerchWindow.
   onArrived: talkAfterArrival.restart()
+  property string landedApp: ""
+  property var packAppLine: null
+  function appLine() {
+    var cls = info && typeof info.class === "string" ? info.class : ""
+    if (packAppLine) {
+      try { var l = packAppLine(cls, windowTitle); if (l) return String(l) } catch (e) {}
+    }
+    return pickLine(appEntry())
+  }
   Timer {
     id: talkAfterArrival
     interval: 450
     onTriggered: {
+      var spoke = false
       if (root.pendingLine) {
         var held = root.pendingLine
         root.pendingLine = ""
-        root.speakLine(held, true, "window_closed", root.pendingMood)
+        spoke = root.speakLine(held, true, "window_closed", root.pendingMood)
       } else if (root.greetPending) {
-        if (root.speak(root.timeEntry(), true, root.timeKey())) root.greetPending = false
-      } else if (Math.random() < root.appChance) {
-        root.speak(root.appEntry(), false, "app")
+        if (root.speak(root.timeEntry(), true, root.timeKey())) { root.greetPending = false; spoke = true }
       }
+      // A different app than where she last landed: a word about it (not
+      // on top of a line she just said).
+      var cls = root.info && typeof root.info.class === "string" ? root.info.class : ""
+      if (!cls || cls === root.landedApp) return
+      root.landedApp = cls
+      if (!spoke) root.speakLine(root.appLine(), false, "app", "")
     }
   }
 

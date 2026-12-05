@@ -38,6 +38,11 @@ Item {
   readonly property bool packHasSign: !!(character.item && character.item.hasSign)
   // The pack can stand and walk on the desktop (an empty workspace).
   readonly property bool packRoams: !!(character.item && character.item.roams)
+  // The pack's own word about a window's app ("" = Perch's lines.json).
+  function packAppLine(app, title) {
+    var c = character.item
+    return c && typeof c.appLine === "function" ? String(c.appLine(app, title) || "") : ""
+  }
   // She's on the desktop: the bottom of the screen is her floor.
   property bool roaming: false
   // Packs that can fly a broom (`flies: true`) take it on long trips and for
