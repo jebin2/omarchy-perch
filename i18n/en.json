@@ -55,5 +55,9 @@
   "winMove.jump": "Jump",
   "winMove.fly": "Fly",
   "opt.winSky": "Sky trips",
-  "opt.winSky.description": "Now and then a broom loop over the screen, then back to her window."
+  "opt.winSky.description": "Now and then a broom loop over the screen, then back to her window.",
+  "show.short": "Show",
+  "focus.short": "Focus %1m",
+  "moves.more": "More… (%1)",
+  "moves.less": "Fewer"
 }

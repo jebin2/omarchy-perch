@@ -93,19 +93,20 @@ else, bubble included, lets clicks through.
 
 ## Bar icon
 
-Perch adds a small kiwi icon to the bar. Click it for a panel to:
+Perch adds a small kiwi icon to the bar. Click it for a small card:
 
-- show or hide her (or right-click the icon),
-- turn her speech bubbles on or off,
 - pick a character (Mochi, or your own packs; see [CHARACTERS.md](CHARACTERS.md)),
-- change her size (50–200%),
-- choose what she does **with windows open** and **on an empty workspace**
-  (each its own set of switches, below),
-- start a focus timer (25, 50 or 90 min): she stays put and quiet, shows a
-  little countdown, and holds up a break sign at the end,
-- see, add and take down sticky notes,
-- make her wave, think, yawn, stretch, fall or fly (even with flying off),
-  plus every move her character offers (Mochi's or your own pack's).
+- **Show** her (or right-click the icon) and let her **Talk** (speech bubbles),
+- her size (50–200%),
+- **Screensaver** and **Lock screen** (only for a character with a world, see above),
+- **Make her…**: wave, think, yawn, stretch, fall or fly, plus her
+  character's own moves (8 at first, **More…** for the rest), and a focus
+  timer (**Focus 25m / 50m**): she stays put and quiet, shows a little
+  countdown, and holds up a break sign at the end.
+
+Everything else has a sensible default and lives in the config file (below):
+what she does with windows open and on an empty workspace, her attitude,
+screenshots, sticky notes (`omarchy-shell jebin2.perch note "text"`).
 
 | Switch | With windows | Empty workspace |
 |---|---|---|
@@ -120,8 +121,7 @@ Perch adds a small kiwi icon to the bar. Click it for a panel to:
 
 Her **Attitude** (`attitude`) applies everywhere: `sweet` (never sassy),
 **`some`** (a little sass), `lots` (sassy half the time) or `diva` (sassy
-most of the time), or `loop` (all four in turn, 15 minutes each; the panel
-shows which one is on). Characters that know it also roll their eyes, flip their
+most of the time), or `loop` (all four in turn, 15 minutes each). Characters that know it also roll their eyes, flip their
 hair and check their nails more the sassier she is.
 
 She always reacts to volume and brightness changes, mute, screenshots and
@@ -129,7 +129,7 @@ notifications, and reminds you to take a break after an hour at the screen.
 To turn those off, set `"winSenses": false` (on windows), `"deskSenses":
 false` (empty workspace) or `"winBreaks": false` in the config file.
 
-The panel saves to `~/.config/perch/config.json`, which you can also edit:
+The panel and the `set` command save to `~/.config/perch/config.json`, which you can also edit:
 
 ```json
 { "character": "mochi", "size": 0.9, "shown": true, "talk": true }
@@ -150,9 +150,9 @@ the shot, or step out of it, bind your screenshot key to the `shot` command in
 o.rebind("PRINT", "Screenshot", [[sh -c 'd=$(omarchy-shell jebin2.perch shot 2>/dev/null); case "$d" in 0|0.*) ;; *) d=0 ;; esac; sleep "$d"; exec omarchy-capture-screenshot']])
 ```
 
-The panel's **In screenshots** picks what she does: **Pose for them** (a
-selfie pose, the shot waits 0.8 s for it) or **Stay out** (she's hidden for
-the shot and back 2.5 s later).
+`shots` picks what she does: **`pose`** (a selfie pose, the shot waits 0.8 s
+for it) or `hide` (she's hidden for the shot and back 2.5 s later):
+`omarchy-shell jebin2.perch set shots hide`.
 
 ## What she says
 

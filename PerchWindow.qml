@@ -968,11 +968,12 @@ PanelWindow {
     id: movesWrite
     interval: 600
     running: true
-    onTriggered: if (win.screen === Quickshell.screens[0]) movesFile.setText(JSON.stringify({ flies: buddy.packFlies, moves: buddy.packMoves }) + "\n")
+    onTriggered: if (win.screen === Quickshell.screens[0]) movesFile.setText(JSON.stringify({ flies: buddy.packFlies, world: !!buddy.packWorld, moves: buddy.packMoves }) + "\n")
   }
   Connections {
     target: buddy
     function onPackMovesChanged() { movesWrite.restart() }
+    function onPackWorldChanged() { movesWrite.restart() }
     function onPackFliesChanged() { movesWrite.restart() }
   }
 

@@ -5,10 +5,10 @@ import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
 
-// Perch's bar icon. Click for a panel to pick her character, change her
-// size, hide her or keep her quiet, choose what she does with windows open
-// and on an empty workspace, start a focus timer, pin or take down sticky
-// notes, and make her do a move; right-click hides or shows her.
+// Perch's bar icon. Click for a small card: pick her character, show or
+// hide her, let her talk or not, her size, the screensaver and lock screen
+// switches (packs with a world), and buttons to make her do things or start
+// a focus timer. Right-click hides or shows her.
 //
 // The panel only reads ~/.config/perch/config.json; every change goes to the
 // Perch service with `omarchy-shell jebin2.perch set …`, which writes it.
@@ -30,38 +30,14 @@ Panel {
   readonly property bool shown: config.shown !== false
   readonly property bool talk: config.talk !== false
 
-  // Per-view switches (same defaults as the service).
-  readonly property var views: ({
-    "winSky": false, "winSenses": true, "winBreaks": true,
-    "deskShow": true, "deskFly": true, "deskAir": true, "deskGames": true, "deskNotes": true, "deskSenses": true, "deskClouds": true,
-    "deskSaver": false, "deskLock": false
-  })
-  function opt(key) { return config[key] === undefined ? views[key] : config[key] === true }
-  readonly property string shots: config.shots === "hide" ? "hide" : "pose"
-  readonly property string attitude: /^(sweet|some|lots|diva|loop)$/.test(config.attitude) ? config.attitude : "some"
-  // In "loop", which one is on now (the same clock rule as the plugin).
-  property real nowClock: Date.now()
-  Timer { interval: 30000; running: root.attitude === "loop"; repeat: true; triggeredOnStart: true; onTriggered: root.nowClock = Date.now() }
-  readonly property string attitudeNow: ["sweet", "some", "lots", "diva"][Math.floor(nowClock / 900000) % 4]
-  property string view: "win"
-  readonly property string winMove: /^(run|jump|fly)$/.test(String(config.winMove)) ? config.winMove : config.winFly === true ? "fly" : "run"
-  readonly property var viewKeys: view === "win"
-    ? ["winSky"]
-    : ["deskShow", "deskSaver", "deskLock", "deskClouds", "deskFly", "deskAir", "deskGames", "deskNotes"]
+  // The two switches the panel keeps (everything else keeps its value in
+  // config.json and can still be set with `omarchy-shell jebin2.perch set`).
+  function opt(key) { return config[key] === true }
 
-  // Sticky notes: the service keeps them in ~/.config/perch/notes.json.
-  property var notes: []
-  FileView {
-    path: root.home + "/.config/perch/notes.json"
-    watchChanges: true
-    printErrors: false
-    onLoaded: { try { var l = JSON.parse(text()); root.notes = Array.isArray(l) ? l : [] } catch (e) { root.notes = [] } }
-    onLoadFailed: root.notes = []
-    onFileChanged: reload()
-  }
   // Moves her character adds (the service writes them when it loads her).
   property var packMoves: []
   property bool packFlies: false
+  property bool packWorld: false
   FileView {
     path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/perch-moves.json"
     watchChanges: true
@@ -71,9 +47,10 @@ Panel {
         var o = JSON.parse(text())
         root.packMoves = Array.isArray(o.moves) ? o.moves : []
         root.packFlies = o.flies === true
-      } catch (e) { root.packMoves = []; root.packFlies = false }
+        root.packWorld = o.world === true
+      } catch (e) { root.packMoves = []; root.packFlies = false; root.packWorld = false }
     }
-    onLoadFailed: { root.packMoves = []; root.packFlies = false }
+    onLoadFailed: { root.packMoves = []; root.packFlies = false; root.packWorld = false }
     onFileChanged: reload()
   }
   readonly property var moves: {
@@ -168,7 +145,8 @@ Panel {
   }
 
   Component.onCompleted: scan.running = true
-  onOpenedChanged: if (opened && !scan.running) scan.running = true
+  onOpenedChanged: { if (opened && !scan.running) scan.running = true; if (!opened) allMoves = false }
+  property bool allMoves: false   // the move grid shows all of them
 
   BarIconButton {
     id: button
@@ -189,8 +167,8 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(820))
+    contentWidth: panel.fittedContentWidth(Style.space(340))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(620))
 
     content: PanelKeyCatcher {
       implicitHeight: column.implicitHeight
@@ -227,26 +205,6 @@ Panel {
           }
         }
 
-        Toggle {
-          width: parent.width
-          label: strings.t("show.label")
-          description: strings.t("show.description")
-          checked: root.shown
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
-          onClicked: root.set("shown", !root.shown)
-        }
-
-        Toggle {
-          width: parent.width
-          label: strings.t("talk.label")
-          description: strings.t("talk.description")
-          checked: root.talk
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
-          onClicked: root.set("talk", !root.talk)
-        }
-
         Dropdown {
           width: parent.width
           label: strings.t("character")
@@ -254,6 +212,14 @@ Panel {
           options: root.characters.map(function(n) { return { value: n, label: root.label(n) } })
           value: root.character
           onChanged: function(v) { root.set("character", v) }
+        }
+
+        Pair {
+          width: parent.width; foreground: root.bar.foreground; fontFamily: root.bar.fontFamily
+          leftLabel: strings.t("show.short"); leftOn: root.shown
+          rightLabel: strings.t("talk.label"); rightOn: root.talk; rightEnabled: root.shown
+          onLeftClicked: root.set("shown", !root.shown)
+          onRightClicked: root.set("talk", !root.talk)
         }
 
         Column {
@@ -279,209 +245,55 @@ Panel {
           }
         }
 
-        // How sassy she is.
-        Column {
-          width: parent.width
-          spacing: Style.space(6)
-          Text {
-            textFormat: Text.PlainText
-            text: strings.t("attitude") + (root.attitude === "loop" ? " · " + strings.t("attitude.now") + " " + strings.t("attitude." + root.attitudeNow) : "")
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-          ButtonGroup {
-            width: parent.width
-            options: [{ value: "sweet", label: strings.t("attitude.sweet") }, { value: "some", label: strings.t("attitude.some") },
-                      { value: "lots", label: strings.t("attitude.lots") }, { value: "diva", label: strings.t("attitude.diva") },
-                      { value: "loop", label: strings.t("attitude.loop") }]
-            value: root.attitude
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
-            onChanged: function(v) { root.set("attitude", v) }
-          }
-        }
-
-        // Screenshots taken with a key bound to the `shot` command.
-        Column {
-          width: parent.width
-          spacing: Style.space(6)
-          Text {
-            textFormat: Text.PlainText
-            text: strings.t("shots")
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-          ButtonGroup {
-            width: parent.width
-            options: [{ value: "pose", label: strings.t("shots.pose") }, { value: "hide", label: strings.t("shots.hide") }]
-            value: root.shots
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
-            onChanged: function(v) { root.set("shots", v) }
-          }
-        }
-
-        PanelSectionHeader {
-          width: parent.width
-          text: strings.t("views")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
-        }
-
-        ButtonGroup {
-          width: parent.width
-          options: [{ value: "win", label: strings.t("view.win") }, { value: "desk", label: strings.t("view.desk") }]
-          value: root.view
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
-          onChanged: function(v) { root.view = v }
-        }
-
-        // With windows: how she gets to the next one.
-        Column {
-          visible: root.view === "win"
-          width: parent.width
-          spacing: Style.space(6)
-          Text {
-            textFormat: Text.PlainText
-            text: strings.t("winMove")
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-          ButtonGroup {
-            width: parent.width
-            options: [{ value: "run", label: strings.t("winMove.run") }, { value: "jump", label: strings.t("winMove.jump") }, { value: "fly", label: strings.t("winMove.fly") }]
-            value: root.winMove
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
-            onChanged: function(v) { root.set("winMove", v) }
-          }
-        }
-
-        Repeater {
-          model: root.viewKeys
-          delegate: Toggle {
-            required property string modelData
-            width: column.width
-            label: strings.t("opt." + modelData)
-            description: strings.t("opt." + modelData + ".description")
-            checked: root.opt(modelData)
-            enabled: root.shown && (modelData === "deskShow" || modelData.indexOf("desk") !== 0 || root.opt("deskShow") || modelData === "deskNotes")
-            opacity: enabled ? 1.0 : 0.5
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
-            onClicked: root.set(modelData, !root.opt(modelData))
-          }
+        // Her world as the screensaver and on the lock screen (packs with a world).
+        Pair {
+          width: parent.width; foreground: root.bar.foreground; fontFamily: root.bar.fontFamily
+          visible: root.packWorld
+          leftLabel: strings.t("opt.deskSaver"); leftOn: root.opt("deskSaver"); leftEnabled: root.shown
+          rightLabel: strings.t("opt.deskLock"); rightOn: root.opt("deskLock"); rightEnabled: root.shown
+          onLeftClicked: root.set("deskSaver", !root.opt("deskSaver"))
+          onRightClicked: root.set("deskLock", !root.opt("deskLock"))
         }
 
         PanelSectionHeader {
           width: parent.width
           text: root.focusLeft > 0
             ? strings.t("focus.left").arg(Math.floor(root.focusLeft / 60) + ":" + ("0" + root.focusLeft % 60).slice(-2))
-            : strings.t("focus")
+            : strings.t("moves")
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
         }
 
-        Flow {
+        // Things to make her do, three to a row; then the focus timer.
+        Grid {
+          id: actions
           width: parent.width
+          columns: 3
           spacing: Style.space(6)
+          readonly property real cell: (width - 2 * spacing) / 3
           Repeater {
-            model: root.focusLeft > 0 ? [0] : [25, 50, 90]
+            // (the first 8, then More… for the rest)
+            model: (root.allMoves || root.moves.length <= 9 ? root.moves
+                : root.moves.slice(0, 8).concat([{ id: "more", label: strings.t("moves.more").arg(root.moves.length - 8) }]))
+              .concat(root.allMoves && root.moves.length > 9 ? [{ id: "less", label: strings.t("moves.less") }] : [])
+              .concat(root.focusLeft > 0
+              ? [{ id: "focus:0", label: strings.t("focus.stop") }]
+              : [{ id: "focus:25", label: strings.t("focus.short").arg(25) }, { id: "focus:50", label: strings.t("focus.short").arg(50) }])
             delegate: Button {
               required property var modelData
-              text: modelData > 0 ? strings.t("focus.minutes").arg(modelData) : strings.t("focus.stop")
-              enabled: root.shown
-              opacity: enabled ? 1.0 : 0.5
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
-              bordered: true
-              onClicked: root.runFocus(modelData)
-            }
-          }
-        }
-
-        PanelSectionHeader {
-          width: parent.width
-          text: root.notes.length > 0 ? strings.t("notes.count").arg(root.notes.length) : strings.t("notes")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
-        }
-
-        Repeater {
-          model: root.notes.slice(0, 8)
-          delegate: Item {
-            required property var modelData
-            required property int index
-            width: column.width
-            height: Math.max(noteText.implicitHeight, noteDone.implicitHeight)
-            Text {
-              id: noteText
-              anchors.left: parent.left
-              anchors.right: noteDone.left
-              anchors.rightMargin: Style.space(8)
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              text: "\uD83D\uDCDD " + modelData.text + (Number(modelData.due) > 0 ? "  \u00B7 " + Qt.formatTime(new Date(Number(modelData.due)), "h:mm AP") : "")
-              color: root.bar.foreground
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.body
-              elide: Text.ElideRight
-            }
-            Button {
-              id: noteDone
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              text: "\u2715"
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
-              bordered: true
-              onClicked: root.shell(["unnote", String(index + 1)])
-            }
-          }
-        }
-
-        TextField {
-          id: noteInput
-          width: parent.width
-          placeholderText: strings.t("notes.placeholder")
-          foreground: root.bar.foreground
-          font.family: root.bar.fontFamily
-          maximumLength: 140
-          onAccepted: {
-            var t = text.trim()
-            if (t) root.shell(["note", t])
-            text = ""
-          }
-        }
-
-        PanelSectionHeader {
-          width: parent.width
-          text: strings.t("moves")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
-        }
-
-        Flow {
-          width: parent.width
-          spacing: Style.space(6)
-          Repeater {
-            model: root.moves
-            delegate: Button {
-              required property var modelData
+              width: actions.cell
               text: modelData.label
               enabled: root.shown
               opacity: enabled ? 1.0 : 0.5
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
               bordered: true
-              onClicked: root.act(modelData.id)
+              onClicked: {
+                var id = String(modelData.id)
+                if (id === "more" || id === "less") root.allMoves = id === "more"
+                else if (id.indexOf("focus:") === 0) root.runFocus(Number(id.slice(6)))
+                else root.act(id)
+              }
             }
           }
         }
