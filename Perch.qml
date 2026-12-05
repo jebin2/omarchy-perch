@@ -49,7 +49,7 @@ Item {
   // No window focused (an empty workspace): a character that can roam lives
   // on the desktop of the focused screen instead (PerchWindow sets canRoam).
   property bool canRoam: false
-  readonly property bool desktop: shown && !!info && !info.address && !fallPending
+  readonly property bool desktop: shown && (saver || !!info && !info.address && !fallPending)
   readonly property string desktopMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
   // The bar's height on that screen (for her ladder).
   readonly property real desktopReservedTop: {
@@ -59,7 +59,7 @@ Item {
 
   // The focused window, as Hyprland last reported it.
   property var info: null
-  readonly property bool hasWindow: shown && !!info && !!info.at && info.at.length === 2
+  readonly property bool hasWindow: shown && !saver && !!info && !!info.at && info.at.length === 2
     && !!info.size && info.size.length === 2 && info.size[0] > 0
     && info.mapped !== false && info.hidden !== true && !(Number(info.fullscreen) >= 2)
 
@@ -72,7 +72,8 @@ Item {
   readonly property real reservedTop: monitorInfo && monitorInfo.reserved && monitorInfo.reserved.length === 4
     ? Number(monitorInfo.reserved[1]) : 0
 
-  readonly property bool sleeping: idle.isIdle
+  // (in the screensaver she's up and about at first, then sleeps)
+  readonly property bool sleeping: saver ? saverTired : idle.isIdle
 
   // Each window arrival (focus moved to another window) makes her wave.
   // `leaving` fires just before she moves, `fell` when the window she was
@@ -158,7 +159,8 @@ Item {
   // ("desk…"). Flying around between windows is off unless you want it.
   readonly property var views: ({
     "winSky": false, "winSenses": true, "winBreaks": true,
-    "deskShow": true, "deskFly": true, "deskAir": true, "deskGames": true, "deskNotes": true, "deskSenses": true, "deskClouds": true
+    "deskShow": true, "deskFly": true, "deskAir": true, "deskGames": true, "deskNotes": true, "deskSenses": true, "deskClouds": true,
+    "deskSaver": false, "deskLock": false
   })
   function opt(key) { return config[key] === undefined ? views[key] : config[key] === true }
   // How she gets to the next window: "run" (jumps only to go up or down),
@@ -175,6 +177,29 @@ Item {
   readonly property bool deskNotes: opt("deskNotes")
   readonly property bool deskSenses: opt("deskSenses")
   readonly property bool deskClouds: opt("deskClouds")
+  // Screensaver: when you're away (saverAfter seconds, 150 like Omarchy's),
+  // her pack's world fills the screen over everything and she lives in it;
+  // after saverAwake minutes she goes to sleep there. Any input ends it.
+  // Turn Omarchy's own off (idle.screensaver: 0) when you use this.
+  readonly property bool deskSaver: opt("deskSaver")
+  // Lock screen: Perch describes her world (and her asleep in it) in
+  // $XDG_RUNTIME_DIR/perch-lockscene.json for a lock screen that draws it
+  // (a lock can't show other windows; see README for the lock side).
+  readonly property bool deskLock: opt("deskLock")
+  readonly property int saverAfter: Number(config.saverAfter) > 0 ? Number(config.saverAfter) : 150
+  readonly property real saverAwake: Number(config.saverAwake) >= 0 && config.saverAwake !== undefined ? Number(config.saverAwake) : 10
+  property bool hasWorld: false        // her pack brings a world (set by PerchWindow)
+  property bool saverPreview: false    // `omarchy-shell jebin2.perch screensaver`
+  readonly property bool saver: deskSaver && deskShow && hasWorld && canRoam && shown && (saverIdle.isIdle || saverPreview)
+  property bool saverTired: false
+  onSaverChanged: if (!saver) { saverTired = false; saverPreview = false }
+  Timer { interval: Math.max(1, root.saverAwake) * 60000; running: root.saver && !root.saverTired; onTriggered: root.saverTired = true }
+  IdleMonitor {
+    id: saverIdle
+    enabled: root.deskSaver && root.hasWorld
+    timeout: root.saverAfter
+    respectInhibitors: true            // (a playing video keeps it off, like Omarchy's)
+  }
   // Screenshots taken with the `shot` key binding: "pose" (she strikes a
   // selfie pose for it) or "hide" (she's out of the picture).
   readonly property string shots: config.shots === "hide" ? "hide" : "pose"
@@ -1050,12 +1075,16 @@ Item {
     // character <name> | size <0.5..2.0> | shown true/false | talk true/false
     // | shots pose/hide | attitude sweet/some/lots/diva/loop
     // | winMove run/jump/fly | winSky, winSenses, winBreaks, deskShow, deskFly, deskAir, deskGames,
-    //   deskNotes, deskSenses, deskClouds true/false
+    //   deskNotes, deskSenses, deskClouds, deskSaver, deskLock true/false
     function set(key: string, value: string): void {
       root.setOption(String(key || ""), String(value || ""))
     }
 
     function toggle(): void { root.setOption("shown", root.shown ? "false" : "true") }
+
+    // `omarchy-shell jebin2.perch screensaver`: preview the screensaver now
+    // (needs it on and a pack with a world); any key, click or move ends it.
+    function screensaver(): void { root.saverPreview = !root.saverPreview }
   }
 
   Variants {

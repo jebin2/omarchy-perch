@@ -62,6 +62,18 @@ She shows up on the focused window. Nothing else to set up.
   spots she walks off to (a bench to sit on, steps up a hill), drawn smaller
   the further back she goes, and alive (drifting mist, flickering firelight,
   swaying trees, falling apples; see CHARACTERS.md).
+- **Screensaver** (panel switch, off by default): with a pack that has a
+  world, after 150 s away (`saverAfter` in config.json) her world fills the
+  screen over everything and she lives in it, then after 10 minutes
+  (`saverAwake`) she goes to sleep there; any key, click or move ends it.
+  Turn Omarchy's own screensaver off (`"screensaver": 0` under `idle` in
+  `~/.config/omarchy/shell.json`). Preview: `omarchy-shell jebin2.perch screensaver`.
+- **Lock screen** (panel switch, off by default): a lock screen can't show
+  other windows, so Perch writes her world as data to
+  `$XDG_RUNTIME_DIR/perch-lockscene.json` (picture, its life, her frames by
+  a spot and her asleep) for a lock screen that draws it. Omarchy's stock
+  lock doesn't; a clone of it (`omarchy plugin clone omarchy.lock`) can, by
+  loading Perch's `WorldLife.qml` behind the password box.
 - **Comes in** from off screen at login, when you unlock the screen, after
   the laptop wakes up, and when you're back after a long time away. Packs
   with a broom fly a loop in the middle of the screen and hover there to say

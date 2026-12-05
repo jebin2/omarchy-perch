@@ -27,6 +27,8 @@ Item {
   // Which character to draw: a pack folder holding Character.qml.
   readonly property string defaultCharacterUrl: Qt.resolvedUrl("characters/mochi/Character.qml")
   property string characterUrl: defaultCharacterUrl
+  // A file next to her pack's Character.qml (e.g. a frame's picture).
+  function packUrl(file) { return String(characterUrl).replace(/[^\/]*$/, "") + file }
   onCharacterUrlChanged: character.load()
 
   // A pack can draw some things itself: `ownSwing` (its own ropes while she
@@ -65,6 +67,7 @@ Item {
   // a picture, its path and spots; see CHARACTERS.md). `inWorld` while she's
   // in it; `worldSpot` names the spot she's at ("" on the path or on her
   // way), and `goSpot(name)` sends her to one.
+  readonly property var packFrames: character.item && character.item.frames ? character.item.frames : ({})
   readonly property var packWorld: character.item && character.item.world && character.item.world.image ? character.item.world : null
   property bool inWorld: false
   property string worldSpot: ""

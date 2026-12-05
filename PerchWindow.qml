@@ -863,7 +863,8 @@ PanelWindow {
     if (!maybeWalk(from)) return
   }
   WlrLayershell.namespace: "jebin2-perch"
-  WlrLayershell.layer: WlrLayer.Top
+  // (in the screensaver she's over her world, which is over everything)
+  WlrLayershell.layer: win.saverLayer ? WlrLayer.Overlay : WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
   Connections {
@@ -1306,10 +1307,43 @@ PanelWindow {
     color: "transparent"
     anchors.top: true; anchors.left: true; anchors.right: true; anchors.bottom: true
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.layer: win.saverHere ? WlrLayer.Overlay : WlrLayer.Bottom
     WlrLayershell.namespace: "jebin2-perch-world"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    mask: Region {}
+    // As the screensaver it takes the keyboard and pointer (nothing reaches
+    // the windows under it); otherwise it's only a picture.
+    WlrLayershell.keyboardFocus: win.saverHere ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    property Region noInput: Region {}
+    mask: win.saverHere ? null : noInput
+    // The screensaver's picture: the whole scene, no fade (`saverImage`).
+    Rectangle {
+      anchors.fill: parent
+      color: "black"
+      opacity: win.saverHere ? 1 : 0
+      Behavior on opacity { NumberAnimation { duration: 700 } }
+      Image {
+        anchors.fill: parent
+        source: win.worldDef && win.worldDef.saverImage ? win.worldDef.saverImage : ""
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        smooth: true
+      }
+    }
+    // Any key, click or move ends a preview (an idle one ends by itself).
+    property real saverSince: 0
+    Connections { target: win; function onSaverHereChanged() { worldWin.saverSince = Date.now() } }
+    function wake() { if (win.saverHere && Date.now() - saverSince > 1200) win.perch.saverPreview = false }
+    MouseArea {
+      anchors.fill: parent
+      enabled: win.saverHere
+      hoverEnabled: true
+      onPositionChanged: worldWin.wake()
+      onPressed: worldWin.wake()
+      onWheel: worldWin.wake()
+    }
+    Item {
+      focus: win.saverHere
+      Keys.onPressed: function(e) { worldWin.wake(); e.accepted = true }
+    }
     Image {
       id: worldPic
       anchors.fill: parent
@@ -1333,6 +1367,46 @@ PanelWindow {
 
   // Perch needs to know whether this character can live on the desktop.
   Binding { target: win.perch; property: "canRoam"; value: buddy.packRoams }
+  Binding { target: win.perch; property: "hasWorld"; value: !!buddy.packWorld }
+  // For the lock screen: her world as plain data (picture, life, her asleep
+  // in it: world.sleeper), or {"on": false}.
+  readonly property string lockScene: {
+    var w = worldDef
+    if (!win.perch.deskLock || !win.perch.shown || !w) return JSON.stringify({ "on": false })
+    function plain(e) { var o = {}; for (var key in e) o[key] = key === "image" ? String(e[key]) : e[key]; return o }
+    var life = (w.life || []).map(plain)
+    // Her awake in it (world.actor: frames by name, at a spot): each frame
+    // as its picture and box (grid units), and her size there (picture px
+    // per grid unit, as on screen: her size and the spot's depth).
+    var actor = null, a = w.actor, fr = buddy.packFrames
+    if (a && a.at && a.acts) {
+      actor = { "at": a.at, "sleepAfter": Number(a.sleepAfter || 0), "anchor": [32, 56],
+        "unit": buddy.s * depthAt(wy(Number(a.at[1]))) / worldK, "acts": [] }
+      for (var i = 0; i < a.acts.length; i++) {
+        var list = []
+        for (var j = 0; j < a.acts[i].frames.length; j++) {
+          var n = a.acts[i].frames[j]
+          if (fr[n]) list.push({ "image": String(buddy.packUrl(n + ".png")), "box": fr[n] })
+        }
+        if (list.length) actor.acts.push({ "frames": list, "ms": Number(a.acts[i].ms || 1000), "secs": Number(a.acts[i].secs || 60) })
+      }
+      if (!actor.acts.length) actor = null
+    }
+    return JSON.stringify({ "on": true, "image": String(w.saverImage || w.image), "w": w.w, "h": w.h, "dim": 0.25,
+      "life": life, "lifeQml": String(Qt.resolvedUrl("WorldLife.qml")), "sleeper": w.sleeper ? plain(w.sleeper) : null, "actor": actor })
+  }
+  FileView {
+    id: lockSceneFile
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/perch-lockscene.json"
+    printErrors: false
+  }
+  onLockSceneChanged: lockSceneFile.setText(lockScene)
+  Timer { interval: 1500; running: true; onTriggered: lockSceneFile.setText(win.lockScene) }   // (once at start)
+  // The screensaver: the world's window goes over everything first, then hers
+  // over it (layer surfaces of one layer stack in the order they change).
+  property bool saverLayer: false
+  readonly property bool saverHere: win.perch.saver && win.inWorld
+  onSaverHereChanged: if (saverHere) Qt.callLater(function() { win.saverLayer = true }); else win.saverLayer = false
 
   Buddy {
     id: buddy

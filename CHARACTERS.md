@@ -176,6 +176,12 @@ A spot can also give `"weight"` (how often she picks it, 1 by default) and
 `"depth"` + `"depthAbove"` (her size while her feet are above that image y:
 up on a branch she stays as big as at the trunk).
 
+For the screensaver and the lock screen, a world can also give
+`"saverImage"` (the whole picture without any fade: it covers the screen),
+`"sleeper"` (`{"image", "x", "y", "w", "h"}`: her asleep, in picture px) and
+`"actor"` (`{"at": [x, y], "sleepAfter": s, "acts": [{"frames": [names], "ms", "secs"}]}`:
+what she does on the lock screen, with her own frames, before she sleeps).
+
 Two more world keys: `"sleep": "tent"` names a spot she walks to when she
 falls asleep (she only sleeps once she's there), and `"covers"` lists parts
 of the picture drawn over her, see-through, while she's at a spot
