@@ -122,6 +122,38 @@ timer picks the frame for the current state from the values above.
 Perch itself draws the swing ropes and the sleeping z's, tilts and drops the
 whole character when she falls off, and handles the speech bubble.
 
+### A world of its own
+
+A pack that roams can bring a place for the empty workspace: set `world` on
+its root item. The picture is shown behind everything there (on the Bottom
+layer: above the wallpaper, under any window), cropped to cover the screen;
+give it transparency to let the wallpaper show through. Everything is in the
+picture's own pixels:
+
+```qml
+readonly property var world: ({
+  "image": Qt.resolvedUrl("world/place.png"), "w": 1920, "h": 1200,
+  "ground": [[0, 1012], [1920, 1010]],          // the path: her floor (x, y of her feet)
+  "depth": [[1010, 1], [640, 0.6]],              // her size by how far up her feet are
+  "spots": {
+    "bench": { "from": 630, "route": [[630, 945], [632, 892, "hop"]], "seat": true },
+    "hill": { "from": 1480, "route": [[1500, 942], [1640, 724, "steps"], [1705, 652]] },
+    "garden": { "from": 130, "route": [[130, 1118]], "auto": false }
+  }
+})
+```
+
+She strolls along `ground` and, now and then, walks off to a spot: from the
+path at x `from`, through the `route` points. `"steps"` marks a stretch she
+climbs (slower), `"hop"` a little jump. At a `seat` she sits as on a window
+edge (her sitting poses); elsewhere she stands, so the pack picks what she
+does there from `buddy.worldSpot`. Spots with `"auto": false` are only for
+errands: `buddy.goSpot("garden")` sends her. `buddy.inWorld` is true while
+she's in it. Desktop props can stand anywhere on the ground in a world:
+`"ground"` (image y; in front of the path they're drawn a bit bigger) and
+`"iw"`/`"ih"` (size in image px). There are no clouds or ladder in a world,
+and she walks, never runs.
+
 ### Tips
 
 - Keep each moving part (each leg, each arm, the head, a ponytail) in its own

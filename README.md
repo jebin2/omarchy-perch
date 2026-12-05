@@ -57,7 +57,10 @@ She shows up on the focused window. Nothing else to set up.
   Mochi just waits for the next window.
   Packs that can fly take a **broom** on long trips and for joyrides; packs
   that can climb prop a **ladder** against the bar, climb up and swing there
-  a while.
+  a while. A pack can also bring its own **world**: a painted place shown
+  behind everything on the empty workspace, with a path she walks along and
+  spots she walks off to (a bench to sit on, steps up a hill), drawn smaller
+  the further back she goes (see CHARACTERS.md).
 - **Comes in** from off screen at login, when you unlock the screen, after
   the laptop wakes up, and when you're back after a long time away. Packs
   with a broom fly a loop in the middle of the screen and hover there to say

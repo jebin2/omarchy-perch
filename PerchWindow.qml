@@ -36,7 +36,7 @@ PanelWindow {
   property real roamLeft: 0
   // Up on the bar (after climbing her ladder): she swings from it.
   property string deskSpot: "floor"    // "floor" or "bar"
-  readonly property real floorTop: screenH - buddy.seatY
+  readonly property real floorTop: (inWorld ? groundAt(curLeft + buddy.width / 2) : screenH) - buddy.seatY
   readonly property real barTop: Math.round(perch.desktopReservedTop) + perch.borderSize
   property real climbT: 0              // 0 on the floor .. 1 up at the bar
   property real ladderX: 0             // the ladder's centre, screen px
@@ -67,14 +67,179 @@ PanelWindow {
   }
   Timer { id: barTime; onTriggered: if (win.onDesktop && win.deskSpot === "bar") win.climb(false) }
   function leaveLadder() {
+    if (deskSpot === "world") roamLeft = clampLeft(curLeft)   // off a world spot: onto the path below
+    trailAnim.stop(); seated = false; worldSpot = ""
     climbAnim.stop(); barTime.stop(); cloudTime.stop()
     buddy.climbing = false; climbT = 0; ladderUp = false; deskSpot = "floor"; cloudIdx = -1
+  }
+
+  // ---- A world: the pack's own place for the empty workspace -----------------
+  // A pack can bring a painted landscape (`world` in Character.qml, see
+  // CHARACTERS.md). On an empty workspace it's shown behind everything (in
+  // its own window on the Bottom layer, under any window), its path is her
+  // floor, and now and then she walks off to one of its spots: out along a
+  // route (up some steps, onto a bench...), drawn smaller the further back
+  // she is. No clouds or ladder there: the picture has its own sky.
+  readonly property var worldDef: buddy.packWorld
+  readonly property bool inWorld: onDesktop && !!worldDef
+  // The picture covers the screen (centred, cropped): image px <-> screen px.
+  readonly property real worldK: worldDef ? Math.max(screenW / worldDef.w, screenH / worldDef.h) : 1
+  readonly property real worldX0: worldDef ? (screenW - worldDef.w * worldK) / 2 : 0
+  readonly property real worldY0: worldDef ? (screenH - worldDef.h * worldK) / 2 : 0
+  function wx(x) { return worldX0 + x * worldK }
+  function wy(y) { return worldY0 + y * worldK }
+  // The path's height (image px) at an image x.
+  function pathY(x) {
+    var g = worldDef.ground
+    if (x <= g[0][0]) return g[0][1]
+    for (var i = 1; i < g.length; i++)
+      if (x <= g[i][0]) return g[i - 1][1] + (g[i][1] - g[i - 1][1]) * (x - g[i - 1][0]) / Math.max(1, g[i][0] - g[i - 1][0])
+    return g[g.length - 1][1]
+  }
+  function groundAt(cx) { return wy(pathY((cx - worldX0) / worldK)) }
+  // How big she's drawn at a screen y: 1 on the path, smaller further back
+  // (`depth`: [[image y, scale], [image y, scale]]).
+  function depthAt(sy) {
+    var d = worldDef && worldDef.depth
+    if (!d || d.length < 2) return 1
+    var y = (sy - worldY0) / worldK, f = (y - d[0][0]) / (d[1][0] - d[0][0])
+    return d[0][1] + (d[1][1] - d[0][1]) * Math.max(-0.5, Math.min(1, f))   // (in front of the path: a bit bigger)
+  }
+  property real depth: inWorld && enterPhase === "" && !buddy.dragging && !falling ? depthAt(curTop + buddy.seatY) : 1
+  Behavior on depth { enabled: !buddy.walking; NumberAnimation { duration: 300 } }
+
+  // Her way out to a spot and back: a list of points (screen px) she walks
+  // through, `trailMs` along it. deskSpot "world": she's on it or at its end.
+  property var trail: []
+  property real trailMs: 0
+  property string worldSpot: ""     // where she's going / is
+  property bool seated: false       // at a seat (a bench): she sits, like on a window edge
+  property real spotSince: 0
+  readonly property bool trailOn: inWorld && deskSpot === "world"
+  readonly property var trailPos: {
+    var t = trail, ms = trailMs
+    if (!t.length) return { x: roamLeft + buddy.width / 2, y: screenH, lift: 0, seg: 0 }
+    for (var i = 1; i < t.length; i++) {
+      if (ms <= t[i].ms || i === t.length - 1) {
+        var span = Math.max(1, t[i].ms - t[i - 1].ms), f = Math.max(0, Math.min(1, (ms - t[i - 1].ms) / span))
+        return { x: t[i - 1].x + (t[i].x - t[i - 1].x) * f, y: t[i - 1].y + (t[i].y - t[i - 1].y) * f,
+                 lift: t[i].hop ? 22 * buddy.s * Math.sin(Math.PI * f) : 0, seg: i }
+      }
+    }
+    return { x: t[0].x, y: t[0].y, lift: 0, seg: 0 }
+  }
+  onTrailMsChanged: {
+    if (!buddy.walking || !trail.length) return
+    var i = trailPos.seg, a = trail[i - 1], b = trail[i]
+    if (!a || !b) return
+    if (Math.abs(b.x - a.x) > 2) buddy.walkDir = b.x > a.x ? 1 : -1
+    buddy.jumping = !!b.hop
+    buddy.running = !!b.run
+  }
+  NumberAnimation {
+    id: trailAnim
+    target: win; property: "trailMs"; from: 0
+    easing.type: Easing.Linear
+    onFinished: win.trailDone()
+  }
+  function spotRoute(name) {
+    var s = worldDef.spots && worldDef.spots[name]
+    return s ? [[s.from, pathY(s.from)]].concat(s.route || []) : null
+  }
+  // Points along the path from image x a to b (its bends in between).
+  function alongPath(a, b) {
+    var g = worldDef.ground, out = [], i
+    if (a < b) { for (i = 0; i < g.length; i++) if (g[i][0] > a && g[i][0] < b) out.push([g[i][0], g[i][1]]) }
+    else for (i = g.length - 1; i >= 0; i--) if (g[i][0] < a && g[i][0] > b) out.push([g[i][0], g[i][1]])
+    out.push([b, pathY(b)])
+    return out
+  }
+  // Walk to a spot (name), or along the path to image x `px` (name "").
+  function goWorld(name, px) {
+    if (!inWorld || buddy.walking || buddy.dragging || buddy.climbing || enterPhase !== "" || falling || landing) return false
+    var target = name ? spotRoute(name) : null
+    if (name && (!target || name === worldSpot && deskSpot === "world")) return false
+    var pts, x
+    if (deskSpot === "world" && worldSpot) {          // back out of the spot she's at, to the path
+      pts = spotRoute(worldSpot).slice().reverse()
+      // (steps and hops count for the stretch that ends on them: shift the marks down)
+      for (var k = pts.length - 1; k > 0; k--) pts[k] = [pts[k][0], pts[k][1], pts[k - 1][2]]
+      pts[0] = [pts[0][0], pts[0][1]]
+    } else {
+      x = (curLeft + buddy.width / 2 - worldX0) / worldK
+      pts = [[x, pathY(x)]]
+    }
+    var last = pts[pts.length - 1][0]
+    if (target) pts = pts.concat(alongPath(last, target[0][0])).concat(target.slice(1))
+    else pts = pts.concat(alongPath(last, Math.max(0, Math.min(worldDef.w, px))))
+    // To screen points, with the time to reach each.
+    var out = [], ms = 0
+    for (var i = 0; i < pts.length; i++) {
+      var p = { x: wx(pts[i][0]), y: wy(pts[i][1]), ms: 0, hop: pts[i][2] === "hop", run: false }
+      if (i > 0) {
+        var q = out[i - 1], len = Math.sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y))
+        var d = (depthAt(p.y) + depthAt(q.y)) / 2
+        var flat = Math.abs(p.y - q.y) < 4
+        p.run = false   // she only walks in her world
+        var v = walkSpeed * d * (pts[i][2] === "steps" ? 0.55 : 1)
+        ms += p.hop ? 450 : Math.max(120, len / Math.max(1, v) * 1000)
+      }
+      p.ms = ms
+      out.push(p)
+    }
+    if (ms < 150) return false
+    walkAnim.stop(); walkT = 0
+    trail = out
+    worldSpot = name
+    seated = false
+    deskSpot = "world"
+    trailAnim.stop()
+    trailMs = 0
+    trailAnim.to = ms
+    trailAnim.duration = ms
+    buddy.walking = true
+    trailAnim.start()
+    return true
+  }
+  function trailDone() {
+    buddy.walking = false; buddy.running = false; buddy.jumping = false
+    var end = trail[trail.length - 1]
+    if (!worldSpot) {                  // a stroll along the path: back to the plain floor
+      roamLeft = clampLeft(end.x - buddy.width / 2)
+      deskSpot = "floor"
+      return
+    }
+    var s = worldDef.spots[worldSpot]
+    seated = !!(s && s.seat)
+    spotSince = Date.now()
+  }
+  // What she does on her own in a world, every few seconds (see roamTick).
+  function worldTick() {
+    var all = Object.keys(worldDef.spots || {}), names = [], r = Math.random()
+    for (var j = 0; j < all.length; j++) if (worldDef.spots[all[j]].auto !== false) names.push(all[j])
+    var pick = names.length ? names[Math.floor(Math.random() * names.length)] : ""
+    var px = 40 + Math.random() * (worldDef.w - 80)
+    if (deskSpot === "world") {        // at a spot: a while there, then on
+      if (Date.now() - spotSince < (seated ? 45000 : 25000) * (0.6 + 0.8 * Math.random())) return
+      if (r < 0.55 && pick !== worldSpot) goWorld(pick, 0)
+      else goWorld("", px)
+      return
+    }
+    var x = Math.random() * (screenW - buddy.width)
+    if (r < 0.08 && mayFly) skyTrip()
+    else if (r < 0.13 && mayFly && Math.abs(x - curLeft) > 300) flyTo(x)
+    else if (r < 0.6 && pick) goWorld(pick, 0)
+    else if (r < 0.85) goWorld("", px)
+  }
+  Connections {
+    target: buddy
+    function onWantsSpot(name) { if (win.onDesktop && !win.perch.sleeping) win.goWorld(name, 0) }
   }
 
   // ---- Clouds: places to be all over the empty workspace --------------------
   // A few soft clouds in the theme's colours, at different heights. She flies
   // (or jumps) up to one, sits there a while, then on to another or back down.
-  readonly property bool cloudsOn: onDesktop && perch.deskClouds
+  readonly property bool cloudsOn: onDesktop && perch.deskClouds && !inWorld
   // [x across the screen, height between the bar (0) and the floor (1)]
   readonly property var cloudLayout: [[0.17, 0.3], [0.43, 0.62], [0.68, 0.22], [0.86, 0.55]]
   property int cloudIdx: -1
@@ -148,7 +313,7 @@ PanelWindow {
     if (Math.abs(dx) < 4) return
     walkAnim.stop()
     walkDX = dx; walkDY = 0; walkT = 1
-    var r = run || Math.abs(dx) >= runFrom
+    var r = !inWorld && (run || Math.abs(dx) >= runFrom)
     walkAnim.duration = Math.max(400, Math.min(9000, Math.abs(dx) / (r ? runSpeed : walkSpeed) * 1000))
     buddy.running = r
     buddy.jumping = false
@@ -165,6 +330,7 @@ PanelWindow {
       interval = 6000 + Math.random() * 8000
       if (buddy.walking || buddy.dragging || win.perch.sleeping || win.falling || bubble.active || buddy.meeting || buddy.climbing) return
       if (buddy.focusing || buddy.packStays || win.enterPhase !== "") return   // she stays put while you focus, or while she's busy
+      if (win.inWorld && !buddy.climbing && (win.deskSpot === "floor" || win.deskSpot === "world")) { win.worldTick(); return }
       if (buddy.climbing || win.deskSpot !== "floor") return
       var r = Math.random()
       var x = Math.random() * (win.screenW - buddy.width)
@@ -190,8 +356,9 @@ PanelWindow {
       roamLeft = clampLeft(x)
       walkAnim.stop()
       walkDX = (fromLeft ? 0 : screenW - buddy.width) - roamLeft; walkDY = 0; walkT = 1
-      walkAnim.duration = Math.max(500, Math.abs(walkDX) / runSpeed * 1000)
-      buddy.running = true; buddy.jumping = false
+      // (in a world she walks in)
+      walkAnim.duration = Math.max(500, Math.abs(walkDX) / (worldDef ? walkSpeed : runSpeed) * 1000)
+      buddy.running = !worldDef; buddy.jumping = false
       buddy.walkDir = walkDX < 0 ? 1 : -1
       buddy.walking = true
       walkAnim.start()
@@ -239,12 +406,13 @@ PanelWindow {
     if (walkBack) Qt.callLater(function() { win.maybeWalk(from) })
   }
   function startDrag() {
+    var l0 = curLeft, t0 = curTop
     leaveLadder()
     walkAnim.stop(); walkT = 0; buddy.walking = false; buddy.running = false; buddy.jumping = false
     homeTimer.stop(); dodgeMs = 0; dodge = 0
     settleX.stop(); settleY.stop(); settleDX = 0; settleDY = 0
-    dragBaseLeft = curLeft
-    dragBaseTop = curTop
+    dragBaseLeft = l0
+    dragBaseTop = t0
     bubble.dismiss()
   }
   function drop() {
@@ -353,6 +521,7 @@ PanelWindow {
   readonly property real curLeft: enterPhase !== "" ? enterLeft
     : buddy.dragging ? dragBaseLeft + buddy.dragOffset.x
     : landing ? dropLeft
+    : trailOn ? trailPos.x - buddy.width / 2
     : entering ? wantLeft + walkT * walkDX
     : onDesktop && peeking ? wantLeft + walkT * walkDX
     : clampLeft(wantLeft + dodge + walkT * walkDX) + settleDX
@@ -365,6 +534,7 @@ PanelWindow {
   readonly property real curTop: enterPhase !== "" ? enterTop
     : buddy.dragging ? dragBaseTop + buddy.dragOffset.y
     : landing ? dropTop
+    : trailOn ? trailPos.y - buddy.seatY - trailPos.lift
     : pathTop - Math.min(arcLift, Math.max(0, pathTop - barTop)) + settleDY
       + (tripRun && tripToSwing ? buddy.seatPad * buddy.s : 0)
   readonly property int liveLeft: Math.round(curLeft)
@@ -434,7 +604,7 @@ PanelWindow {
     var jumpNow = !flyNow && (force === "jump" || !swingSlide && (moveMode === "jump" ? canArc || !level : canArc && moveMode === "desk" && !level))
     tripRun = false
     if (!flyNow && !jumpNow) {
-      var run = !swingSlide && (moveMode !== "desk" || !level || Math.abs(dx) >= runFrom)
+      var run = !swingSlide && !(onDesktop && worldDef) && (moveMode !== "desk" || !level || Math.abs(dx) >= runFrom)   // (in a world she walks)
       var speed = swingSlide ? slideSpeed : run ? runSpeed : walkSpeed
       walkAnim.duration = Math.max(400, Math.min(5000, (swingSlide ? Math.abs(dx) : dist) / speed * 1000))
       buddy.running = run
@@ -494,10 +664,10 @@ PanelWindow {
   // Stepped out of a screenshot (the `shot` command with "hide").
   visible: !perch.shotHidden
   mask: Region {
-    x: Math.round(buddy.x + buddy.hitBox.x)
-    y: Math.round(buddy.y + buddy.hitBox.y)
-    width: Math.round(buddy.hitBox.width)
-    height: Math.round(buddy.hitBox.height)
+    x: Math.round(buddy.x + buddy.width / 2 + (buddy.hitBox.x - buddy.width / 2) * win.depth)
+    y: Math.round(buddy.y + buddy.seatY + (buddy.hitBox.y - buddy.seatY) * win.depth)
+    width: Math.round(buddy.hitBox.width * win.depth)
+    height: Math.round(buddy.hitBox.height * win.depth)
     // A prop you can click (her pet).
     Region {
       x: Math.round(win.tapRect.x); y: Math.round(win.tapRect.y)
@@ -959,10 +1129,15 @@ PanelWindow {
       id: prop
       required property int index
       readonly property var p: buddy.desktopProps[index] || ({})
-      width: Number(p.w || 0) * buddy.s
-      height: Number(p.h || 0) * buddy.s
+      // In a world a prop can stand anywhere on the ground (`ground`: image y,
+      // e.g. in the grass in front of the path), sized for how far back it is.
+      readonly property real base: win.inWorld ? (p.ground ? win.wy(Number(p.ground)) : win.groundAt(Number(p.x || 0) * win.screenW)) : win.screenH
+      readonly property real dk: win.inWorld && p.ground ? win.depthAt(base) : 1
+      // (`iw`/`ih`: a world prop's size in the picture's pixels)
+      width: (p.iw && win.inWorld ? Number(p.iw) * win.worldK : Number(p.w || 0) * buddy.s) * dk
+      height: (p.ih && win.inWorld ? Number(p.ih) * win.worldK : Number(p.h || 0) * buddy.s) * dk
       x: Math.round(Number(p.x || 0) * win.screenW - width / 2)
-      y: Math.round(win.screenH - height - Number(p.lift || 0) * buddy.s)
+      y: Math.round(base - height - Number(p.lift || 0) * buddy.s)
       z: p.front ? 1 : 0
       Behavior on x { enabled: Number(prop.p.speed) > 0; SmoothedAnimation { velocity: Math.max(1, Number(prop.p.speed) || 1) * buddy.s } }
       mirror: !!p.mirror
@@ -1070,12 +1245,37 @@ PanelWindow {
   Bubble {
     id: bubble
     zoom: Math.max(1, Math.min(1.25, 0.7 + 0.3 * buddy.s))
-    x: buddy.x - width + 2
-    y: buddy.y + Math.round((buddy.pad + 6) * buddy.s)
+    x: buddy.x + (1 - win.depth) * buddy.width / 2 - width + 2
+    y: buddy.y + (1 - win.depth) * buddy.seatY + Math.round((buddy.pad + 6) * buddy.s * win.depth)
   }
 
   // The pack's own app lines, for Perch's word on landing.
   Component.onCompleted: win.perch.packAppLine = function(app, title) { return buddy.packAppLine(app, title) }
+
+  // The world's picture: its own window on the Bottom layer (above the
+  // wallpaper, under every window), shown while she's in it on this screen.
+  PanelWindow {
+    id: worldWin
+    screen: win.screen
+    visible: !!win.worldDef && worldPic.opacity > 0
+    color: "transparent"
+    anchors.top: true; anchors.left: true; anchors.right: true; anchors.bottom: true
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.namespace: "jebin2-perch-world"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region {}
+    Image {
+      id: worldPic
+      anchors.fill: parent
+      source: win.worldDef ? win.worldDef.image : ""
+      fillMode: Image.PreserveAspectCrop
+      asynchronous: true
+      smooth: true
+      opacity: win.inWorld && status === Image.Ready ? 1 : 0
+      Behavior on opacity { NumberAnimation { duration: 700; easing.type: Easing.InOutSine } }
+    }
+  }
 
   // Perch needs to know whether this character can live on the desktop.
   Binding { target: win.perch; property: "canRoam"; value: buddy.packRoams }
@@ -1097,7 +1297,11 @@ PanelWindow {
     onWantsToSay: function(line, topic) { win.perch.speakLine(line, true, topic, "") }
     meeting: win.perch.meeting
     // Up on a cloud she's sitting somewhere, like on a window.
-    roaming: win.onDesktop && win.deskSpot !== "cloud"
+    roaming: win.onDesktop && win.deskSpot !== "cloud" && !(win.seated && win.trailOn && !walking)
+    inWorld: win.inWorld
+    worldSpot: win.trailOn && !walking ? win.worldSpot : ""
+    // Further back in a world: smaller, standing where she stands.
+    transform: Scale { origin.x: buddy.width / 2; origin.y: buddy.seatY; xScale: win.depth; yScale: win.depth }
     deskX: win.screenW > 0 ? (win.curLeft + width / 2) / win.screenW : 0.5
     music: win.perch.music
     sass: win.perch.sass
