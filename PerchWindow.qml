@@ -203,8 +203,22 @@ PanelWindow {
     trailAnim.start()
     return true
   }
+  // Falling asleep in a world with a `sleep` spot (a tent): she walks there
+  // first, and only sleeps once she's in.
+  property bool sleepWalk: false
+  function sleepThere() {
+    var s = worldDef ? worldDef.sleep : ""
+    sleepWalk = false
+    if (!s || !inWorld || !perch.sleeping || deskSpot === "world" && worldSpot === s) return
+    sleepWalk = goWorld(s, 0)
+  }
+  Connections {
+    target: win.perch
+    function onSleepingChanged() { if (win.perch.sleeping) win.sleepThere(); else win.sleepWalk = false }
+  }
   function trailDone() {
     buddy.walking = false; buddy.running = false; buddy.jumping = false
+    if (perch.sleeping) Qt.callLater(sleepThere)   // (still on the way, or woke on a walk elsewhere)
     var end = trail[trail.length - 1]
     if (!worldSpot) {                  // a stroll along the path: back to the plain floor
       roamLeft = clampLeft(end.x - buddy.width / 2)
@@ -1138,7 +1152,8 @@ PanelWindow {
       // (`iw`/`ih`: a world prop's size in the picture's pixels)
       width: (p.iw && win.inWorld ? Number(p.iw) * win.worldK : Number(p.w || 0) * buddy.s) * dk
       height: (p.ih && win.inWorld ? Number(p.ih) * win.worldK : Number(p.h || 0) * buddy.s) * dk
-      x: Math.round(Number(p.x || 0) * win.screenW - width / 2)
+      // (`ix`: in a world, x in the picture's pixels instead)
+      x: Math.round((p.ix !== undefined && win.inWorld ? win.wx(Number(p.ix)) : Number(p.x || 0) * win.screenW) - width / 2)
       y: Math.round(base - height - Number(p.lift || 0) * buddy.s)
       // (in a world: in front of her when it stands nearer than her feet)
       z: p.front || win.inWorld && p.ground && base > win.curTop + buddy.seatY + 2 ? 1 : 0
@@ -1152,6 +1167,24 @@ PanelWindow {
         enabled: !!prop.p.tap
         onTapped: buddy.propTapped(String(prop.p.id || prop.index))
       }
+    }
+  }
+
+  // A world's covers: a part of the picture drawn over her, see-through,
+  // while she's at its spot (inside a tent, she shows through the fabric).
+  Repeater {
+    model: win.inWorld && win.worldDef.covers ? win.worldDef.covers : []
+    Image {
+      required property var modelData
+      x: win.wx(Number(modelData.x)); y: win.wy(Number(modelData.y))
+      width: Number(modelData.w) * win.worldK; height: Number(modelData.h) * win.worldK
+      z: 2
+      source: modelData.image || ""
+      smooth: true
+      asynchronous: true
+      opacity: win.trailOn && win.worldSpot === modelData.spot && !buddy.walking ? Number(modelData.opacity || 0.5) : 0
+      visible: opacity > 0
+      Behavior on opacity { NumberAnimation { duration: 700; easing.type: Easing.InOutSine } }
     }
   }
 
@@ -1298,7 +1331,7 @@ PanelWindow {
     y: win.falling ? win.fallTop : win.curTop
     s: win.perch.size
     shown: win.here
-    sleeping: win.perch.sleeping
+    sleeping: win.perch.sleeping && !win.sleepWalk
     thrifty: win.perch.onBattery
     talking: bubble.active
     app: win.perch.hasWindow && win.onThisScreen && win.perch.info && typeof win.perch.info.class === "string"

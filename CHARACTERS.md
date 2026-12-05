@@ -169,7 +169,14 @@ the picture (positions in its pixels, textures from the pack via
 - `{"type": "drops", "image", "size", "from": [[x, y], ...], "land": [y0, y1], "every": [s0, s1]}`:
   something (an apple) falls now and then, bounces, lies a while, fades
 
-Props standing in front of her feet (`ground` nearer than hers) are drawn over her.
+Props standing in front of her feet (`ground` nearer than hers) are drawn over her. In a world a prop can
+also give `ix` (its x in the picture's pixels).
+
+Two more world keys: `"sleep": "tent"` names a spot she walks to when she
+falls asleep (she only sleeps once she's there), and `"covers"` lists parts
+of the picture drawn over her, see-through, while she's at a spot
+(`{"image", "x", "y", "w", "h", "spot", "opacity"}`: a tent's fabric she shows
+through when she's inside).
 
 ### Tips
 
